@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -17,13 +16,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
@@ -38,6 +38,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,22 +52,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.example.qrdroid.R
+import com.example.qrdroid.ui.theme.QrdroidTheme
 
 @Composable
 fun ScannerScreen(
     viewModel: ScannerViewModel,
     isActive: Boolean = true,
+    onCameraPermissionChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -74,6 +83,10 @@ fun ScannerScreen(
                 Manifest.permission.CAMERA
             ) == PackageManager.PERMISSION_GRANTED
         )
+    }
+
+    LaunchedEffect(hasCameraPermission) {
+        onCameraPermissionChanged(hasCameraPermission)
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -106,10 +119,10 @@ fun ScannerScreen(
         }
     }
 
-    // Show error toast
+    // Show error snackbar
     LaunchedEffect(uiState.errorMessage) {
         uiState.errorMessage?.let { msg ->
-            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            snackbarHostState.showSnackbar(msg)
             viewModel.clearErrorMessage()
         }
     }
@@ -119,35 +132,37 @@ fun ScannerScreen(
             // Live Camera Preview
             CameraPreviewView(
                 isTorchOn = uiState.isTorchOn,
-                zoomLinear = uiState.zoomLinear,
+                zoomRatio = uiState.zoomRatio,
                 isFrontCamera = uiState.isFrontCamera,
                 isScanningActive = uiState.isScanningActive,
                 isActive = isActive,
+                onZoomRatioChanged = { viewModel.setZoomRatio(it) },
+                onZoomBoundsChanged = { min, max -> viewModel.updateZoomBounds(min, max) },
                 onBarcodeDetected = { barcode ->
                     viewModel.onBarcodeDetected(barcode)
                 }
             )
 
             // Viewfinder Scrim & Laser Overlay
-            ScannerOverlay()
+            ScannerOverlay(isScanningActive = uiState.isScanningActive && isActive)
 
-            // Top Controls (Flash, Gallery, Flip)
+            // Top Controls (Flash, Brand Pill, Gallery, Flip) — handles statusBarsPadding internally
             ScannerTopControls(
                 isTorchOn = uiState.isTorchOn,
                 onToggleTorch = { viewModel.toggleTorch() },
                 onPickImage = { galleryLauncher.launch("image/*") },
                 onSwitchCamera = { viewModel.switchCamera() },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 36.dp)
+                modifier = Modifier.align(Alignment.TopCenter)
             )
 
             // Zoom Selector
             ZoomControls(
-                currentZoomLinear = uiState.zoomLinear,
-                onZoomSelected = { zoom -> viewModel.setZoom(zoom) },
+                currentZoomRatio = uiState.zoomRatio,
+                maxZoomRatio = uiState.maxZoomRatio,
+                onZoomSelected = { zoom -> viewModel.setZoomRatio(zoom) },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
                     .padding(bottom = 24.dp)
             )
 
@@ -155,12 +170,13 @@ fun ScannerScreen(
             uiState.currentResult?.let { resultItem ->
                 ScanResultBottomSheet(
                     scanItem = resultItem,
+                    isFromHistory = false,
                     onDismiss = { viewModel.dismissResult() },
                     onToggleFavorite = { viewModel.toggleFavorite(it) }
                 )
             }
         } else {
-            // Modern, accessible Material 3 Permission State
+            // Accessible Material 3 Permission State
             CameraPermissionContent(
                 onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
                 onPickImage = { galleryLauncher.launch("image/*") },
@@ -173,11 +189,18 @@ fun ScannerScreen(
                 }
             )
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 84.dp)
+        )
     }
 }
 
 @Composable
-private fun CameraPermissionContent(
+internal fun CameraPermissionContent(
     onRequestPermission: () -> Unit,
     onPickImage: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -187,6 +210,7 @@ private fun CameraPermissionContent(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 32.dp),
         contentAlignment = Alignment.Center
@@ -196,7 +220,6 @@ private fun CameraPermissionContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Icon Badge with elevation & container tint
             Surface(
                 modifier = Modifier.size(96.dp),
                 shape = CircleShape,
@@ -216,7 +239,7 @@ private fun CameraPermissionContent(
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "Acesso à Câmera Necessário",
+                text = stringResource(R.string.scanner_permission_title),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -226,7 +249,7 @@ private fun CameraPermissionContent(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Para escanear QR Codes e códigos de barras em tempo real, precisamos de permissão para utilizar a câmera do aparelho.",
+                text = stringResource(R.string.scanner_permission_desc),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -234,12 +257,11 @@ private fun CameraPermissionContent(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            // Privacy & Feature Highlights Card
             Card(
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -248,23 +270,22 @@ private fun CameraPermissionContent(
                 ) {
                     PermissionFeatureRow(
                         icon = Icons.Default.QrCodeScanner,
-                        title = "Leitura Instantânea",
-                        description = "Reconhecimento automático assim que o código entra no visor."
+                        title = stringResource(R.string.scanner_feature_instant_title),
+                        description = stringResource(R.string.scanner_feature_instant_desc)
                     )
                     PermissionFeatureRow(
                         icon = Icons.Default.Lock,
-                        title = "Privacidade Garantida",
-                        description = "Todas as imagens são processadas localmente e nunca saem do seu aparelho."
+                        title = stringResource(R.string.scanner_feature_privacy_title),
+                        description = stringResource(R.string.scanner_feature_privacy_desc)
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Primary Action
             Button(
                 onClick = onRequestPermission,
-                shape = RoundedCornerShape(16.dp),
+                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -280,18 +301,17 @@ private fun CameraPermissionContent(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Conceder Permissão",
-                    style = MaterialTheme.typography.titleSmall,
+                    text = stringResource(R.string.scanner_grant_permission),
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Secondary Action: Pick from Gallery
             OutlinedButton(
                 onClick = onPickImage,
-                shape = RoundedCornerShape(16.dp),
+                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
@@ -303,17 +323,17 @@ private fun CameraPermissionContent(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Escanear da Galeria",
-                    style = MaterialTheme.typography.titleSmall,
+                    text = stringResource(R.string.scanner_pick_gallery),
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium
                 )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Tertiary: Settings Link
             TextButton(
                 onClick = onOpenSettings,
+                shape = CircleShape,
                 modifier = Modifier.padding(top = 4.dp)
             ) {
                 Icon(
@@ -324,7 +344,7 @@ private fun CameraPermissionContent(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Abrir Configurações do Aplicativo",
+                    text = stringResource(R.string.scanner_open_settings),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
@@ -363,6 +383,47 @@ private fun PermissionFeatureRow(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun CameraPermissionPreview() {
+    QrdroidTheme(dynamicColor = false) {
+        CameraPermissionContent(
+            onRequestPermission = {},
+            onPickImage = {},
+            onOpenSettings = {}
+        )
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun ScannerHudPreview() {
+    QrdroidTheme(dynamicColor = false) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF1F2428))
+        ) {
+            ScannerOverlay(isScanningActive = true)
+            ScannerTopControls(
+                isTorchOn = false,
+                onToggleTorch = {},
+                onPickImage = {},
+                onSwitchCamera = {},
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+            ZoomControls(
+                currentZoomRatio = 1f,
+                maxZoomRatio = 3f,
+                onZoomSelected = {},
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 24.dp)
             )
         }
     }
