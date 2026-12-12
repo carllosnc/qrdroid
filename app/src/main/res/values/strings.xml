@@ -1,3 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">qrdroid</string>
+    <string name="app_name">QRDroid</string>
+
+    <!-- Navigation -->
+    <string name="nav_scanner">Scanner</string>
+    <string name="nav_create">Criar</string>
+    <string name="nav_history">Histórico</string>
+
+    <!-- Scanner -->
+    <string name="scanner_instruction">Aponte a câmera para um\nQR Code ou Código de Barras</string>
+    <string name="scanner_torch_on">Desativar lanterna</string>
+    <string name="scanner_torch_off">Ativar lanterna</string>
+    <string name="scanner_gallery">Ler código de imagem da galeria</string>
+    <string name="scanner_switch_camera">Alternar câmera traseira e frontal</string>
+    <string name="scanner_zoom_option">Zoom %1$s</string>
+    <string name="scanner_permission_title">Acesso à Câmera Necessário</string>
+    <string name="scanner_permission_desc">Para escanear QR Codes e códigos de barras em tempo real, precisamos de permissão para utilizar a câmera do aparelho.</string>
+    <string name="scanner_feature_instant_title">Leitura Instantânea</string>
+    <string name="scanner_feature_instant_desc">Reconhecimento automático assim que o código entra no visor.</string>
+    <string name="scanner_feature_privacy_title">Privacidade Garantida</string>
+    <string name="scanner_feature_privacy_desc">Todas as imagens são processadas localmente e nunca saem do seu aparelho.</string>
+    <string name="scanner_grant_permission">Conceder Permissão</string>
+    <string name="scanner_pick_gallery">Escanear da Galeria</string>
+    <string name="scanner_open_settings">Abrir Configurações do Aplicativo</string>
+
+    <!-- Scan Result Bottom Sheet -->
+    <string name="result_identified">Código identificado com sucesso</string>
+    <string name="result_today_time">Hoje, %1$s</string>
+    <string name="result_yesterday_time">Ontem, %1$s</string>
+    <string name="result_add_favorite">Marcar como favorito</string>
+    <string name="result_remove_favorite">Remover dos favoritos</string>
+    <string name="result_action_copy_pix">Copiar Código PIX</string>
+    <string name="result_action_copy_boleto">Copiar Linha Digitável</string>
+    <string name="result_action_open_url">Abrir Link no Navegador</string>
+    <string name="result_action_search_product">Buscar Produto na Web</string>
+    <string name="result_action_open_wifi">Abrir Ajustes de Wi-Fi</string>
+    <string name="result_action_dial_phone">Ligar para Número</string>
+    <string name="result_action_send_email">Enviar E-mail</string>
+    <string name="result_action_add_contact">Adicionar aos Contatos</string>
+    <string name="result_action_copy_content">Copiar Conteúdo</string>
+    <string name="result_copy">Copiar</string>
+    <string name="result_share">Compartilhar</string>
+    <string name="result_close_rescan">Escanear Novamente</string>
+    <string name="result_close">Fechar</string>
+    <string name="result_pix_merchant">Beneficiário: %1$s</string>
+    <string name="result_pix_city">Cidade: %1$s</string>
+    <string name="result_pix_key_label">Chave PIX</string>
+    <string name="result_pix_copy_key">Copiar apenas a chave PIX</string>
+    <string name="result_boleto_amount">Valor do Boleto</string>
+    <string name="result_boleto_due">Vencimento</string>
+    <string name="result_wifi_default_ssid">Rede Wi-Fi</string>
+    <string name="result_wifi_security">Segurança: %1$s</string>
+    <string name="result_wifi_password_label">Senha da Rede</string>
+    <string name="result_wifi_copy_password">Copiar Senha</string>
+    <string name="toast_copied">Copiado para a área de transferência!</string>
+    <string name="toast_pix_copied">Código PIX copiado!</string>
+    <string name="toast_pix_key_copied">Chave PIX copiada!</string>
+    <string name="toast_boleto_copied">Linha digitável copiada!</string>
+    <string name="toast_wifi_password_copied">Senha do Wi-Fi copiada!</string>
+    <string name="toast_open_wifi_fallback">Abra as configurações de Wi-Fi</string>
+    <string name="toast_open_url_error">Não foi possível abrir o link: %1$s</string>
+    <string name="toast_action_unavailable">Nenhum aplicativo disponível para esta ação.</string>
+    <string name="share_chooser_title">Compartilhar com</string>
+
+    <!-- Create QR -->
+    <string name="create_title">Criar QR Code</string>
+    <string name="create_text_label">Texto ou Mensagem</string>
+    <string name="create_text_placeholder">Digite qualquer texto…</string>
+    <string name="create_url_label">Endereço do Site / Link</string>
+    <string name="create_url_placeholder">https://exemplo.com</string>
+    <string name="create_wifi_ssid_label">Nome da Rede (SSID)</string>
+    <string name="create_wifi_password_label">Senha da Rede</string>
+    <string name="create_wifi_show_password">Mostrar senha</string>
+    <string name="create_wifi_hide_password">Ocultar senha</string>
+    <string name="create_wifi_security_label">Segurança</string>
+    <string name="create_wifi_security_wpa">WPA/WPA2</string>
+    <string name="create_wifi_security_wep">WEP</string>
+    <string name="create_wifi_security_open">Aberta</string>
+    <string name="create_wifi_hidden_label">Rede oculta</string>
+    <string name="create_pix_key_label">Chave PIX *</string>
+    <string name="create_pix_key_placeholder">CPF, CNPJ, E-mail, Celular ou Chave Aleatória</string>
+    <string name="create_pix_merchant_label">Nome do Beneficiário</string>
+    <string name="create_pix_merchant_placeholder">Ex: JOAO DA SILVA</string>
+    <string name="create_pix_city_label">Cidade</string>
+    <string name="create_pix_city_placeholder">Ex: SAO PAULO</string>
+    <string name="create_pix_amount_label">Valor (R$)</string>
+    <string name="create_pix_amount_placeholder">0,00 (opcional)</string>
+    <string name="create_pix_txid_label">Identificador / TxID (Opcional)</string>
+    <string name="create_color_code">Código</string>
+    <string name="create_color_background">Fundo</string>
+    <string name="create_color_pick_code">Cor do Código</string>
+    <string name="create_color_pick_background">Cor do Fundo</string>
+    <string name="create_color_swap">Inverter cores</string>
+    <string name="create_color_reset">Restaurar cores padrão</string>
+    <string name="create_color_hex_label">Código Hex</string>
+    <string name="create_color_black_shortcut">Selecionar preto</string>
+    <string name="create_color_white_shortcut">Selecionar branco</string>
+    <string name="create_color_hue_slider">Seletor de matiz</string>
+    <string name="create_color_sv_box">Painel de saturação e brilho</string>
+    <string name="create_contrast_warning_low">Contraste baixo (%1$.1f:1). Leitores podem ter dificuldade para ler este QR\u00A0Code.</string>
+    <string name="create_contrast_warning_inverted">Cores invertidas (código claro em fundo escuro). Alguns leitores exigem código escuro em fundo claro.</string>
+    <string name="create_qr_content_desc">QR Code gerado</string>
+    <string name="create_action_share">Compartilhar</string>
+    <string name="create_action_save">Salvar</string>
+    <string name="create_action_copy">Copiar</string>
+    <string name="create_generating">Gerando QR\u00A0Code…</string>
+    <string name="create_empty_prompt">Preencha os campos acima para gerar seu QR\u00A0Code</string>
+    <string name="action_confirm">Confirmar</string>
+    <string name="action_cancel">Cancelar</string>
+
+    <!-- History -->
+    <string name="history_title">Histórico de Leituras</string>
+    <string name="history_search_open">Buscar no histórico</string>
+    <string name="history_search_close">Fechar busca</string>
+    <string name="history_search_clear">Limpar busca</string>
+    <string name="history_search_placeholder">Buscar por conteúdo ou formato…</string>
+    <string name="history_export_csv">Exportar histórico para CSV</string>
+    <string name="history_clear_all">Limpar todo o histórico</string>
+    <string name="history_favorite_active">Favorito</string>
+    <string name="history_favorite_inactive">Favoritar</string>
+    <string name="history_delete">Excluir</string>
+    <string name="history_delete_dialog_title">Excluir leitura?</string>
+    <string name="history_delete_dialog_message">Deseja remover \"%1$s\" do histórico?</string>
+    <string name="history_clear_dialog_title">Limpar todo o histórico?</string>
+    <string name="history_clear_dialog_message">Esta ação removerá permanentemente todas as %1$d leituras salvas.</string>
+    <string name="history_clear_confirm">Limpar tudo</string>
+    <string name="history_snackbar_deleted">Item excluído do histórico</string>
+    <string name="history_snackbar_cleared">Histórico limpo com sucesso</string>
+    <string name="history_snackbar_undo">Desfazer</string>
+    <string name="history_empty_favorites_title">Nenhum favorito</string>
+    <string name="history_empty_favorites_subtitle">Marque itens como favoritos para encontrá-los rapidamente aqui.</string>
+    <string name="history_empty_all_title">Nenhuma leitura ainda</string>
+    <string name="history_empty_all_subtitle">Os QR Codes e códigos de barras escaneados aparecerão aqui.</string>
+    <string name="history_empty_search_title">Nenhum resultado encontrado</string>
+    <string name="history_empty_search_subtitle">Tente buscar por outro termo ou limpar os filtros ativos.</string>
+    <string name="history_empty_filter_title">Nenhum item nesta categoria</string>
+    <string name="history_empty_filter_subtitle">Não há leituras salvas para o filtro selecionado.</string>
+    <string name="history_empty_cta_scan">Abrir Scanner</string>
+    <string name="history_empty_cta_clear_filter">Mostrar Todos</string>
 </resources>
