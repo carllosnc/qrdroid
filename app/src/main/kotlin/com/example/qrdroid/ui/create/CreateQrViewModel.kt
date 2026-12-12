@@ -95,6 +95,11 @@ class CreateQrViewModel(
         regenerateQr()
     }
 
+    fun onWifiHiddenChange(hidden: Boolean) {
+        _uiState.value = _uiState.value.copy(wifiHidden = hidden)
+        regenerateQr()
+    }
+
     fun onPixKeyChange(key: String) {
         _uiState.value = _uiState.value.copy(pixKey = key)
         regenerateQr()
