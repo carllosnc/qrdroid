@@ -1,9 +1,13 @@
 package com.example.qrdroid.ui.scanner
 
+import android.annotation.SuppressLint
 import android.util.Log
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.ViewGroup
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -15,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,21 +29,29 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.qrdroid.scanner.QrBarcodeAnalyzer
 import com.google.mlkit.vision.barcode.common.Barcode
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 private const val TAG = "QRDroid_Camera"
 
+@SuppressLint("ClickableViewAccessibility")
 @Composable
 fun CameraPreviewView(
     isTorchOn: Boolean,
-    zoomLinear: Float,
+    zoomRatio: Float,
     isFrontCamera: Boolean,
     isScanningActive: Boolean,
     isActive: Boolean = true,
+    onZoomRatioChanged: (Float) -> Unit = {},
+    onZoomBoundsChanged: (minZoom: Float, maxZoom: Float) -> Unit = { _, _ -> },
     onBarcodeDetected: (Barcode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    val currentZoomRatio by rememberUpdatedState(zoomRatio)
+    val currentOnZoomRatioChanged by rememberUpdatedState(onZoomRatioChanged)
+    val currentOnZoomBoundsChanged by rememberUpdatedState(onZoomBoundsChanged)
 
     var camera by remember { mutableStateOf<Camera?>(null) }
     var previewViewInstance by remember { mutableStateOf<PreviewView?>(null) }
@@ -64,16 +77,21 @@ fun CameraPreviewView(
         }
     }
 
-    // Update zoom when linear zoom changes
-    LaunchedEffect(zoomLinear, camera) {
-        camera?.cameraControl?.setLinearZoom(zoomLinear)
+    // Apply true optical/digital zoom ratio clamped to hardware limits
+    LaunchedEffect(zoomRatio, camera) {
+        val cam = camera ?: return@LaunchedEffect
+        val zoomState = cam.cameraInfo.zoomState.value
+        val clamped = if (zoomState != null) {
+            zoomRatio.coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
+        } else {
+            zoomRatio.coerceAtLeast(1f)
+        }
+        cam.cameraControl.setZoomRatio(clamped)
     }
 
     // Bind or unbind camera lifecycle when previewView is attached, camera flips, or isActive changes
     LaunchedEffect(previewViewInstance, isFrontCamera, lifecycleOwner, isActive) {
         val pv = previewViewInstance
-        Log.d(TAG, "LaunchedEffect: pv=$pv, isFront=$isFrontCamera, isActive=$isActive, lifecycle=${lifecycleOwner.lifecycle.currentState}")
-
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
 
         cameraProviderFuture.addListener({
@@ -82,7 +100,6 @@ fun CameraPreviewView(
                 cameraProviderRef = cameraProvider
 
                 if (!isActive || pv == null) {
-                    Log.d(TAG, "Deactivating camera: unbindAll()")
                     cameraProvider.unbindAll()
                     camera = null
                     return@addListener
@@ -106,16 +123,18 @@ fun CameraPreviewView(
                 }
 
                 cameraProvider.unbindAll()
-                camera = cameraProvider.bindToLifecycle(
+                val boundCamera = cameraProvider.bindToLifecycle(
                     lifecycleOwner,
                     cameraSelector,
                     preview,
                     imageAnalysis
                 )
-                Log.d(TAG, "bindToLifecycle success! camera=$camera")
+                camera = boundCamera
 
-                pv.previewStreamState.observe(lifecycleOwner) { state ->
-                    Log.d(TAG, "PreviewView streamState: $state")
+                boundCamera.cameraInfo.zoomState.observe(lifecycleOwner) { zoomState ->
+                    if (zoomState != null) {
+                        currentOnZoomBoundsChanged(zoomState.minZoomRatio, zoomState.maxZoomRatio)
+                    }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error in camera provider binding", e)
@@ -125,7 +144,6 @@ fun CameraPreviewView(
 
     DisposableEffect(Unit) {
         onDispose {
-            Log.d(TAG, "CameraPreviewView onDispose: unbinding camera and shutting down executor")
             try {
                 analyzer.close()
                 cameraProviderRef?.unbindAll()
@@ -140,7 +158,6 @@ fun CameraPreviewView(
     AndroidView(
         modifier = modifier.fillMaxSize(),
         factory = { ctx ->
-            Log.d(TAG, "AndroidView factory creating PreviewView")
             PreviewView(ctx).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -148,6 +165,37 @@ fun CameraPreviewView(
                 )
                 scaleType = PreviewView.ScaleType.FILL_CENTER
                 implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+
+                val scaleDetector = ScaleGestureDetector(
+                    ctx,
+                    object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                        override fun onScale(detector: ScaleGestureDetector): Boolean {
+                            val cam = camera ?: return false
+                            val zoomState = cam.cameraInfo.zoomState.value ?: return false
+                            val nextZoom = (currentZoomRatio * detector.scaleFactor)
+                                .coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
+                            currentOnZoomRatioChanged(nextZoom)
+                            return true
+                        }
+                    }
+                )
+
+                setOnTouchListener { view, event ->
+                    scaleDetector.onTouchEvent(event)
+                    if (event.action == MotionEvent.ACTION_UP && !scaleDetector.isInProgress) {
+                        val cam = camera
+                        if (cam != null) {
+                            val point = meteringPointFactory.createPoint(event.x, event.y)
+                            val action = FocusMeteringAction.Builder(point)
+                                .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                                .build()
+                            cam.cameraControl.startFocusAndMetering(action)
+                        }
+                        view.performClick()
+                    }
+                    true
+                }
+
                 previewViewInstance = this
             }
         }
