@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 
 enum class HistoryFilter(val label: String) {
     ALL("Todos"),
-    FAVORITES("⭐ Favoritos"),
+    FAVORITES("Favoritos"),
     QR_CODES("QR Codes"),
     BARCODES("Códigos de Barras"),
     PAYMENTS("PIX & Boletos")
@@ -21,6 +21,7 @@ enum class HistoryFilter(val label: String) {
 
 data class HistoryUiState(
     val scans: List<ScanItem> = emptyList(),
+    val totalScanCount: Int = 0,
     val searchQuery: String = "",
     val activeFilter: HistoryFilter = HistoryFilter.ALL,
     val selectedItem: ScanItem? = null
@@ -41,13 +42,12 @@ class HistoryViewModel(
         _selectedItem
     ) { scans, query, filter, selected ->
         val filtered = scans.filter { item ->
-            // Filter by search query
             val matchesQuery = query.isBlank() ||
-                    item.displayValue.contains(query, ignoreCase = true) ||
-                    item.rawValue.contains(query, ignoreCase = true) ||
-                    item.formatName.contains(query, ignoreCase = true)
+                item.displayValue.contains(query, ignoreCase = true) ||
+                item.rawValue.contains(query, ignoreCase = true) ||
+                item.formatName.contains(query, ignoreCase = true) ||
+                item.valueType.displayName.contains(query, ignoreCase = true)
 
-            // Filter by category
             val matchesFilter = when (filter) {
                 HistoryFilter.ALL -> true
                 HistoryFilter.FAVORITES -> item.isFavorite
@@ -61,6 +61,7 @@ class HistoryViewModel(
 
         HistoryUiState(
             scans = filtered,
+            totalScanCount = scans.size,
             searchQuery = query,
             activeFilter = filter,
             selectedItem = selected
@@ -73,6 +74,11 @@ class HistoryViewModel(
 
     fun onFilterSelected(filter: HistoryFilter) {
         _activeFilter.value = filter
+    }
+
+    fun clearFilters() {
+        _searchQuery.value = ""
+        _activeFilter.value = HistoryFilter.ALL
     }
 
     fun selectItem(item: ScanItem?) {
@@ -94,6 +100,12 @@ class HistoryViewModel(
             if (_selectedItem.value?.id == item.id) {
                 _selectedItem.value = null
             }
+        }
+    }
+
+    fun restoreItem(item: ScanItem) {
+        viewModelScope.launch {
+            repository.insertScan(item.copy(id = 0))
         }
     }
 
