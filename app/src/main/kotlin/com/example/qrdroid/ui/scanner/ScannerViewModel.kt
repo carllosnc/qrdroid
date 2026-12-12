@@ -24,7 +24,9 @@ import kotlinx.coroutines.launch
 
 data class ScannerUiState(
     val isTorchOn: Boolean = false,
-    val zoomLinear: Float = 0.0f,
+    val zoomRatio: Float = 1.0f,
+    val minZoomRatio: Float = 1.0f,
+    val maxZoomRatio: Float = 3.0f,
     val isFrontCamera: Boolean = false,
     val isScanningActive: Boolean = true,
     val currentResult: ScanItem? = null,
@@ -46,7 +48,6 @@ class ScannerViewModel(
     fun onBarcodeDetected(barcode: Barcode) {
         val now = System.currentTimeMillis()
         if (now - lastScanTime < 1500L) {
-            // Cooldown to avoid duplicate popups
             return
         }
         val raw = barcode.rawValue ?: return
@@ -119,14 +120,27 @@ class ScannerViewModel(
         _uiState.value = _uiState.value.copy(isTorchOn = !_uiState.value.isTorchOn)
     }
 
-    fun setZoom(linearZoom: Float) {
-        _uiState.value = _uiState.value.copy(zoomLinear = linearZoom)
+    fun setZoomRatio(ratio: Float) {
+        val state = _uiState.value
+        val clamped = ratio.coerceIn(state.minZoomRatio, state.maxZoomRatio)
+        _uiState.value = state.copy(zoomRatio = clamped)
+    }
+
+    fun updateZoomBounds(minZoom: Float, maxZoom: Float) {
+        val state = _uiState.value
+        val safeMax = maxZoom.coerceAtLeast(minZoom)
+        _uiState.value = state.copy(
+            minZoomRatio = minZoom,
+            maxZoomRatio = safeMax,
+            zoomRatio = state.zoomRatio.coerceIn(minZoom, safeMax)
+        )
     }
 
     fun switchCamera() {
         _uiState.value = _uiState.value.copy(
             isFrontCamera = !_uiState.value.isFrontCamera,
-            isTorchOn = false // Turn off torch when switching
+            isTorchOn = false,
+            zoomRatio = 1.0f
         )
     }
 
@@ -150,7 +164,7 @@ class ScannerViewModel(
 
     fun resumeScanner() {
         _uiState.value = _uiState.value.copy(
-            isScanningActive = true
+            isScanningActive = _uiState.value.currentResult == null
         )
     }
 
