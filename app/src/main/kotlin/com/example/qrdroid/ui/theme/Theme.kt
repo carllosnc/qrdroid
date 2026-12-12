@@ -8,7 +8,115 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+
+@Immutable
+data class ExtendedColors(
+    val favorite: Color,
+    val favoriteContainer: Color,
+    val pix: Color,
+    val pixContainer: Color,
+    val url: Color,
+    val urlContainer: Color,
+    val boleto: Color,
+    val boletoContainer: Color,
+    val wifi: Color,
+    val wifiContainer: Color,
+    val product: Color,
+    val productContainer: Color,
+    val phone: Color,
+    val phoneContainer: Color,
+    val email: Color,
+    val emailContainer: Color,
+    val contact: Color,
+    val contactContainer: Color,
+    val text: Color,
+    val textContainer: Color,
+    val warning: Color,
+    val warningContainer: Color,
+    val onWarningContainer: Color,
+    val scannerBarContainer: Color,
+    val scannerAccent: Color,
+    val scannerOnAccent: Color,
+    val scannerTorchActive: Color,
+    val scannerTorchOnActive: Color
+)
+
+private val LightExtendedColors = ExtendedColors(
+    favorite = Color(0xFF8A5300),
+    favoriteContainer = Color(0xFFFFF0CC),
+    pix = Color(0xFF006E2C),
+    pixContainer = Color(0xFFD7F5DF),
+    url = Color(0xFF0B57D0),
+    urlContainer = Color(0xFFD3E3FD),
+    boleto = Color(0xFF006399),
+    boletoContainer = Color(0xFFCBE6FF),
+    wifi = Color(0xFF9E4F00),
+    wifiContainer = Color(0xFFFFE3C4),
+    product = Color(0xFFA63E00),
+    productContainer = Color(0xFFFFDBCC),
+    phone = Color(0xFF006874),
+    phoneContainer = Color(0xFFC4F1F8),
+    email = Color(0xFF984061),
+    emailContainer = Color(0xFFFFD9E2),
+    contact = Color(0xFF5A3E99),
+    contactContainer = Color(0xFFE9DDFF),
+    text = Color(0xFF5A3E99),
+    textContainer = Color(0xFFE9DDFF),
+    warning = Color(0xFF7A4F01),
+    warningContainer = Color(0xFFFFF0CC),
+    onWarningContainer = Color(0xFF4A2E00),
+    scannerBarContainer = Color(0xF0121416),
+    scannerAccent = Color(0xFF87CFF9),
+    scannerOnAccent = Color(0xFF00344A),
+    scannerTorchActive = Color(0xFFFFD54F),
+    scannerTorchOnActive = Color(0xFF1A1600)
+)
+
+private val DarkExtendedColors = ExtendedColors(
+    favorite = Color(0xFFFFD54F),
+    favoriteContainer = Color(0xFF3E2D00),
+    pix = Color(0xFF5CE08A),
+    pixContainer = Color(0xFF003816),
+    url = Color(0xFF8AB4F8),
+    urlContainer = Color(0xFF082A5E),
+    boleto = Color(0xFF7CCEFF),
+    boletoContainer = Color(0xFF003554),
+    wifi = Color(0xFFFFB76B),
+    wifiContainer = Color(0xFF4A2300),
+    product = Color(0xFFFFA375),
+    productContainer = Color(0xFF4D1900),
+    phone = Color(0xFF70D8E6),
+    phoneContainer = Color(0xFF00363D),
+    email = Color(0xFFFFB0C8),
+    emailContainer = Color(0xFF4E162C),
+    contact = Color(0xFFCBB2FF),
+    contactContainer = Color(0xFF2E1666),
+    text = Color(0xFFCBB2FF),
+    textContainer = Color(0xFF2E1666),
+    warning = Color(0xFFFFD54F),
+    warningContainer = Color(0xFF422B00),
+    onWarningContainer = Color(0xFFFFE082),
+    scannerBarContainer = Color(0xF0121416),
+    scannerAccent = Color(0xFF87CFF9),
+    scannerOnAccent = Color(0xFF00344A),
+    scannerTorchActive = Color(0xFFFFD54F),
+    scannerTorchOnActive = Color(0xFF1A1600)
+)
+
+val LocalExtendedColors = staticCompositionLocalOf { LightExtendedColors }
+
+object QrdroidTheme {
+    val extendedColors: ExtendedColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalExtendedColors.current
+}
 
 private val DarkColorScheme = darkColorScheme(
     primary = primaryDark,
@@ -89,7 +197,7 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun QrdroidTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true, // Material You dynamic colors enabled by default on Android 12+
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
@@ -101,9 +209,14 @@ fun QrdroidTheme(
         else -> LightColorScheme
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
+
+    CompositionLocalProvider(LocalExtendedColors provides extendedColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            shapes = QrdroidShapes,
+            content = content
+        )
+    }
 }
