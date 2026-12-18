@@ -6,12 +6,19 @@ import android.content.Context
 import android.os.Build
 import android.text.format.DateUtils
 import android.widget.Toast
+import androidx.annotation.StringRes
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AlternateEmail
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.ShoppingBag
@@ -21,10 +28,31 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.qrdroid.R
 import com.example.qrdroid.data.model.ScanType
+import com.example.qrdroid.scanner.PixKeyType
 import com.example.qrdroid.ui.theme.QrdroidTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** Icon representing the kind of DICT key (CPF, CNPJ, phone, e-mail, random). */
+fun PixKeyType.icon(): ImageVector = when (this) {
+    PixKeyType.CPF -> Icons.Default.Badge
+    PixKeyType.CNPJ -> Icons.Default.Business
+    PixKeyType.PHONE -> Icons.Default.PhoneAndroid
+    PixKeyType.EMAIL -> Icons.Default.AlternateEmail
+    PixKeyType.RANDOM, PixKeyType.UNKNOWN -> Icons.Default.Key
+}
+
+/** Short localized key type name, or null when the type could not be inferred. */
+@StringRes
+fun PixKeyType.labelRes(): Int? = when (this) {
+    PixKeyType.CPF -> R.string.result_pix_key_type_cpf
+    PixKeyType.CNPJ -> R.string.result_pix_key_type_cnpj
+    PixKeyType.PHONE -> R.string.result_pix_key_type_phone
+    PixKeyType.EMAIL -> R.string.result_pix_key_type_email
+    PixKeyType.RANDOM -> R.string.result_pix_key_type_random
+    PixKeyType.UNKNOWN -> null
+}
 
 fun ScanType.categoryIcon(): ImageVector = when (this) {
     ScanType.URL -> Icons.Default.Language
@@ -53,6 +81,11 @@ fun ScanType.categoryColor(): Color {
         ScanType.TEXT -> extended.text
     }
 }
+
+/** High-contrast foreground color to use on top of [categoryColor] solid badges. */
+@Composable
+fun ScanType.onCategoryColor(): Color =
+    if (isSystemInDarkTheme()) categoryContainerColor() else Color.White
 
 @Composable
 fun ScanType.categoryContainerColor(): Color {

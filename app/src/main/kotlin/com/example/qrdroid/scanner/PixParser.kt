@@ -1,6 +1,25 @@
 package com.example.qrdroid.scanner
 
+import java.nio.charset.Charset
+import java.text.NumberFormat
 import java.util.Locale
+
+/** Type of a PIX key (DICT), inferred from its shape following the BCB key formats. */
+enum class PixKeyType { CPF, CNPJ, PHONE, EMAIL, RANDOM, UNKNOWN }
+
+/**
+ * A single EMV® TLV field from a BR Code payload.
+ * [start] is the index of the 2-char tag inside the original payload.
+ */
+data class EmvField(
+    val tag: String,
+    val length: Int,
+    val value: String,
+    val start: Int
+) {
+    val valueStart: Int get() = start + 4
+    val end: Int get() = valueStart + length
+}
 
 data class PixData(
     val pixKey: String? = null,
@@ -8,94 +27,169 @@ data class PixData(
     val merchantCity: String? = null,
     val amount: Double? = null,
     val txId: String? = null,
-    val description: String? = null
-)
+    val description: String? = null,
+    /** Payload location (tag 26.25) of a dynamic PIX charge, without scheme. */
+    val locationUrl: String? = null,
+    /** Point of initiation method "12": QR code is meant to be paid only once. */
+    val isOneTime: Boolean = false,
+    val crc: String? = null,
+    val isCrcValid: Boolean = false,
+    /** Top-level TLV fields, in payload order (used for syntax highlighting). */
+    val fields: List<EmvField> = emptyList()
+) {
+    val isDynamic: Boolean get() = !locationUrl.isNullOrBlank()
+    val hasAmount: Boolean get() = amount != null && amount > 0.0
+    val hasTxId: Boolean get() = !txId.isNullOrBlank() && txId != "***"
+    val keyType: PixKeyType? get() = pixKey?.let { PixParser.detectKeyType(it) }
+    val formattedKey: String? get() = pixKey?.let { PixParser.formatKey(it) }
+}
 
 object PixParser {
 
+    private const val PIX_GUI = "br.gov.bcb.pix"
+    private val UUID_REGEX =
+        Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+    private val brlFormat: NumberFormat
+        get() = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"))
+
     /**
-     * Parses an EMVCo BR Code (Pix Copy & Paste / QR Code string)
+     * Parses an EMVCo BR Code (Pix Copy & Paste / QR Code string), supporting both
+     * static (key based) and dynamic (location URL based) charges.
      */
     fun parse(raw: String): PixData {
-        if (!raw.startsWith("000201")) {
+        val payload = raw.trim()
+        if (!payload.startsWith("000201")) {
             return PixData()
         }
 
-        var index = 0
-        var pixKey: String? = null
-        var description: String? = null
-        var merchantName: String? = null
-        var merchantCity: String? = null
-        var amount: Double? = null
-        var txId: String? = null
+        val fields = parseTlv(payload)
+        val byTag = fields.associateBy { it.tag }
 
-        while (index + 4 <= raw.length) {
-            val tag = raw.substring(index, index + 2)
-            val lenStr = raw.substring(index + 2, index + 4)
-            val len = lenStr.toIntOrNull() ?: break
-            val valStart = index + 4
-            val valEnd = valStart + len
+        // Merchant Account Information lives in templates 26..51; pick the one carrying the PIX GUI.
+        val accountTemplates = fields.filter { it.tag.toIntOrNull() in 26..51 }
+        val pixAccount = accountTemplates
+            .map { parseTlv(it.value) }
+            .firstOrNull { subFields ->
+                subFields.any { it.tag == "00" && it.value.equals(PIX_GUI, ignoreCase = true) }
+            }
+            ?: byTag["26"]?.let { parseTlv(it.value) }
+            ?: emptyList()
 
-            if (valEnd > raw.length) break
-            val value = raw.substring(valStart, valEnd)
-            index = valEnd
+        val pixKey = pixAccount.valueOf("01")
+        val description = pixAccount.valueOf("02")
+        val locationUrl = pixAccount.valueOf("25")
 
-            when (tag) {
-                // Merchant Account Information (Pix)
-                "26" -> {
-                    var subIdx = 0
-                    while (subIdx + 4 <= value.length) {
-                        val subTag = value.substring(subIdx, subIdx + 2)
-                        val subLen = value.substring(subIdx + 2, subIdx + 4).toIntOrNull() ?: break
-                        val subValStart = subIdx + 4
-                        val subValEnd = subValStart + subLen
-                        if (subValEnd > value.length) break
-                        val subValue = value.substring(subValStart, subValEnd)
-                        subIdx = subValEnd
+        val additionalData = byTag["62"]?.let { parseTlv(it.value) }.orEmpty()
+        val txId = additionalData.valueOf("05")
 
-                        when (subTag) {
-                            "01" -> pixKey = subValue
-                            "02" -> description = subValue
-                        }
-                    }
-                }
-                "54" -> {
-                    amount = value.toDoubleOrNull()
-                }
-                "59" -> {
-                    merchantName = value
-                }
-                "60" -> {
-                    merchantCity = value
-                }
-                "62" -> {
-                    var subIdx = 0
-                    while (subIdx + 4 <= value.length) {
-                        val subTag = value.substring(subIdx, subIdx + 2)
-                        val subLen = value.substring(subIdx + 2, subIdx + 4).toIntOrNull() ?: break
-                        val subValStart = subIdx + 4
-                        val subValEnd = subValStart + subLen
-                        if (subValEnd > value.length) break
-                        val subValue = value.substring(subValStart, subValEnd)
-                        subIdx = subValEnd
-
-                        if (subTag == "05") {
-                            txId = subValue
-                        }
-                    }
-                }
+        val crcField = byTag["63"]
+        // Issuers differ on byte encoding for non-ASCII names, so accept either UTF-8 or Latin-1.
+        val isCrcValid = crcField != null && crcField.length == 4 && run {
+            val signed = payload.substring(0, crcField.valueStart)
+            listOf(Charsets.UTF_8, Charsets.ISO_8859_1).any { charset ->
+                calculateCrc16(signed, charset).equals(crcField.value, ignoreCase = true)
             }
         }
 
         return PixData(
             pixKey = pixKey,
-            merchantName = merchantName,
-            merchantCity = merchantCity,
-            amount = amount,
+            merchantName = byTag["59"]?.value?.trim()?.ifBlank { null },
+            merchantCity = byTag["60"]?.value?.trim()?.ifBlank { null },
+            amount = byTag["54"]?.value?.toDoubleOrNull(),
             txId = txId,
-            description = description
+            description = description,
+            locationUrl = locationUrl,
+            isOneTime = byTag["01"]?.value == "12",
+            crc = crcField?.value,
+            isCrcValid = isCrcValid,
+            fields = fields
         )
     }
+
+    /** Detects the DICT key type following BCB formatting rules. */
+    fun detectKeyType(key: String): PixKeyType {
+        val trimmed = key.trim()
+        val digits = trimmed.filter { it.isDigit() }
+        return when {
+            trimmed.contains('@') -> PixKeyType.EMAIL
+            UUID_REGEX.matches(trimmed) -> PixKeyType.RANDOM
+            trimmed.startsWith("+") && digits.length in 10..15 -> PixKeyType.PHONE
+            trimmed.all { it.isDigit() || it in ".-/" } && digits.length == 11 -> PixKeyType.CPF
+            trimmed.all { it.isDigit() || it in ".-/" } && digits.length == 14 -> PixKeyType.CNPJ
+            else -> PixKeyType.UNKNOWN
+        }
+    }
+
+    /** Formats a key for human reading (CPF/CNPJ masks, Brazilian phone grouping). */
+    fun formatKey(key: String): String {
+        val trimmed = key.trim()
+        val digits = trimmed.filter { it.isDigit() }
+        return when (detectKeyType(trimmed)) {
+            PixKeyType.CPF ->
+                "${digits.substring(0, 3)}.${digits.substring(3, 6)}.${digits.substring(6, 9)}-${digits.substring(9)}"
+            PixKeyType.CNPJ ->
+                "${digits.substring(0, 2)}.${digits.substring(2, 5)}.${digits.substring(5, 8)}/" +
+                    "${digits.substring(8, 12)}-${digits.substring(12)}"
+            PixKeyType.PHONE -> formatPhone(digits) ?: trimmed
+            PixKeyType.RANDOM -> trimmed.lowercase()
+            PixKeyType.EMAIL -> trimmed.lowercase()
+            PixKeyType.UNKNOWN -> trimmed
+        }
+    }
+
+    /** Formats an amount in Brazilian Real, e.g. `R$ 1.234,50`. */
+    fun formatAmount(amount: Double): String =
+        brlFormat.format(amount).replace('\u00A0', ' ')
+
+    /**
+     * BR Code names/cities are upper-case ASCII ("JOAO DA SILVA LTDA"). Converts them to a
+     * readable title case ("Joao da Silva LTDA"), keeping connectors lower-case and company
+     * suffixes upper-case. Mixed-case input is returned untouched.
+     */
+    fun prettifyName(name: String): String {
+        val trimmed = name.trim().replace(Regex("\\s+"), " ")
+        if (trimmed.any { it.isLowerCase() }) return trimmed
+        return trimmed.split(' ').mapIndexed { index, word ->
+            val lower = word.lowercase(Locale.ROOT)
+            when {
+                word.uppercase(Locale.ROOT) in COMPANY_SUFFIXES -> word.uppercase(Locale.ROOT)
+                index > 0 && lower in NAME_CONNECTORS -> lower
+                else -> lower.replaceFirstChar { it.titlecase(Locale.ROOT) }
+            }
+        }.joinToString(" ")
+    }
+
+    private val NAME_CONNECTORS = setOf("de", "da", "do", "das", "dos", "e")
+    private val COMPANY_SUFFIXES = setOf("LTDA", "ME", "MEI", "EPP", "EIRELI", "SA", "S/A", "S.A.")
+
+    private fun formatPhone(digits: String): String? {
+        if (!digits.startsWith("55")) return null
+        val national = digits.removePrefix("55")
+        return when (national.length) {
+            11 -> "+55 (${national.substring(0, 2)}) ${national.substring(2, 7)}-${national.substring(7)}"
+            10 -> "+55 (${national.substring(0, 2)}) ${national.substring(2, 6)}-${national.substring(6)}"
+            else -> null
+        }
+    }
+
+    /** Splits an EMV TLV string into fields. Stops gracefully on malformed input. */
+    internal fun parseTlv(data: String): List<EmvField> {
+        val result = mutableListOf<EmvField>()
+        var index = 0
+        while (index + 4 <= data.length) {
+            val tag = data.substring(index, index + 2)
+            val len = data.substring(index + 2, index + 4).toIntOrNull() ?: break
+            val valueStart = index + 4
+            val valueEnd = valueStart + len
+            if (valueEnd > data.length) break
+            result += EmvField(tag = tag, length = len, value = data.substring(valueStart, valueEnd), start = index)
+            index = valueEnd
+        }
+        return result
+    }
+
+    private fun List<EmvField>.valueOf(tag: String): String? =
+        firstOrNull { it.tag == tag }?.value?.trim()?.ifBlank { null }
 
     /**
      * Builds a valid EMVCo static Pix payload (QR Code copia e cola)
@@ -159,11 +253,11 @@ object PixParser {
         return result
     }
 
-    private fun calculateCrc16(input: String): String {
+    internal fun calculateCrc16(input: String, charset: Charset = Charsets.ISO_8859_1): String {
         var crc = 0xFFFF
         val polynomial = 0x1021
 
-        val bytes = input.toByteArray(Charsets.ISO_8859_1)
+        val bytes = input.toByteArray(charset)
         for (b in bytes) {
             for (i in 0 until 8) {
                 val bit = (b.toInt() shr (7 - i) and 1) == 1

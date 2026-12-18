@@ -29,12 +29,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
@@ -74,7 +77,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -89,11 +91,15 @@ import androidx.core.content.FileProvider
 import com.example.qrdroid.R
 import com.example.qrdroid.data.model.ScanItem
 import com.example.qrdroid.data.model.ScanType
+import com.example.qrdroid.scanner.PixParser
+import com.example.qrdroid.scanner.UrlParser
+import com.example.qrdroid.scanner.UrlSecurity
 import com.example.qrdroid.ui.common.categoryColor
-import com.example.qrdroid.ui.common.categoryContainerColor
 import com.example.qrdroid.ui.common.categoryIcon
+import com.example.qrdroid.ui.common.onCategoryColor
 import com.example.qrdroid.ui.common.copyToClipboard
 import com.example.qrdroid.ui.common.formatHistoryTimestamp
+import com.example.qrdroid.ui.common.icon
 import com.example.qrdroid.ui.scanner.ScanResultBottomSheet
 import com.example.qrdroid.ui.theme.QrdroidTheme
 import kotlinx.coroutines.launch
@@ -440,7 +446,11 @@ fun HistoryScreen(
             },
             text = {
                 Text(
-                    text = stringResource(R.string.history_clear_dialog_message, uiState.totalScanCount),
+                    text = androidx.compose.ui.res.pluralStringResource(
+                        R.plurals.history_clear_dialog_message,
+                        uiState.totalScanCount,
+                        uiState.totalScanCount
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
@@ -511,32 +521,159 @@ fun HistoryItemCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
             ) {
-                // Category Icon Badge with WCAG AA accessible container & foreground
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(item.valueType.categoryContainerColor()),
-                    contentAlignment = Alignment.Center
+                // Category Icon Badge with high-contrast solid fill
+                Surface(
+                    shape = CircleShape,
+                    color = item.valueType.categoryColor(),
+                    modifier = Modifier.size(46.dp)
                 ) {
-                    Icon(
-                        imageVector = item.valueType.categoryIcon(),
-                        contentDescription = item.valueType.displayName,
-                        tint = item.valueType.categoryColor(),
-                        modifier = Modifier.size(24.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = item.valueType.categoryIcon(),
+                            contentDescription = item.valueType.displayName,
+                            tint = item.valueType.onCategoryColor(),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(14.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.displayValue,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (item.valueType == ScanType.URL) {
+                        val parsedUrl = remember(item.rawValue) { UrlParser.parse(item.rawValue) }
+                        val isHttps = parsedUrl.security == UrlSecurity.SECURE_HTTPS
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = parsedUrl.displayHost,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Icon(
+                                imageVector = if (isHttps) Icons.Default.Lock else Icons.Default.LockOpen,
+                                contentDescription = stringResource(
+                                    if (isHttps) R.string.result_url_https_secure else R.string.result_url_http_insecure
+                                ),
+                                tint = if (isHttps) extendedColors.pix else extendedColors.warning,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        val pathPreview = parsedUrl.readablePath.ifBlank {
+                            stringResource(R.string.result_url_root_path)
+                        }
+                        Text(
+                            text = pathPreview,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else if (item.valueType == ScanType.PIX) {
+                        val pix = remember(item.rawValue) { PixParser.parse(item.rawValue) }
+                        val recipient = remember(pix.merchantName) {
+                            pix.merchantName?.let(PixParser::prettifyName)
+                        } ?: stringResource(R.string.result_pix_recipient_unknown)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = recipient,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = if (pix.hasAmount) {
+                                    extendedColors.pixContainer
+                                } else {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                }
+                            ) {
+                                Text(
+                                    text = if (pix.hasAmount) {
+                                        PixParser.formatAmount(pix.amount ?: 0.0)
+                                    } else {
+                                        stringResource(R.string.result_pix_open_amount)
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (pix.hasAmount) {
+                                        extendedColors.pix
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    },
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(3.dp))
+
+                        val locationHost = remember(pix.locationUrl) {
+                            pix.locationUrl?.let { UrlParser.parse(it).displayHost.ifBlank { it } }
+                        }
+                        val subtitleIcon = when {
+                            pix.isDynamic -> Icons.Default.Bolt
+                            pix.keyType != null -> pix.keyType!!.icon()
+                            else -> null
+                        }
+                        val subtitleText = when {
+                            pix.isDynamic && !locationHost.isNullOrBlank() ->
+                                "${stringResource(R.string.result_pix_dynamic)} · $locationHost"
+                            !pix.formattedKey.isNullOrBlank() -> {
+                                val city = pix.merchantCity?.let(PixParser::prettifyName)
+                                if (!city.isNullOrBlank()) "${pix.formattedKey} · $city" else pix.formattedKey!!
+                            }
+                            else -> item.displayValue
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (subtitleIcon != null) {
+                                Icon(
+                                    imageVector = subtitleIcon,
+                                    contentDescription = null,
+                                    tint = if (pix.isDynamic) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Text(
+                                text = subtitleText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = item.displayValue,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(6.dp))
 
@@ -819,7 +956,12 @@ private fun HistoryCardsPreview() {
             HistoryItemCard(
                 item = ScanItem(
                     id = 2,
-                    rawValue = "00020126360014br.gov.bcb.pix",
+                    rawValue = PixParser.buildPayload(
+                        key = "+5511999999999",
+                        merchantName = "CAFE CENTRAL",
+                        merchantCity = "SAO PAULO",
+                        amount = 49.90
+                    ),
                     displayValue = "PIX R$ 49,90 — Café Central",
                     formatName = "QR Code",
                     formatCode = 256,

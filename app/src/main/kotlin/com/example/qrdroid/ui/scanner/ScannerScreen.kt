@@ -68,9 +68,9 @@ import com.example.qrdroid.ui.theme.QrdroidTheme
 @Composable
 fun ScannerScreen(
     viewModel: ScannerViewModel,
+    modifier: Modifier = Modifier,
     isActive: Boolean = true,
-    onCameraPermissionChanged: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier
+    onCameraPermissionChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()

@@ -49,6 +49,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -870,83 +871,71 @@ private fun HsvColorPickerDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Hex input + preview swatch + accessible 48dp quick black/white shortcuts
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color(currentColorInt))
-                            .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                    )
-
-                    OutlinedTextField(
-                        value = hexInput,
-                        onValueChange = { raw ->
-                            val sanitized = raw.uppercase().filter { it in "#0123456789ABCDEF" }.take(7)
-                            hexInput = sanitized
-                            val normalized = if (sanitized.startsWith("#")) sanitized else "#$sanitized"
-                            if (normalized.length == 7) {
-                                runCatching { normalized.toColorInt() }
-                                    .onSuccess { parsed ->
-                                        val parsedHsv = FloatArray(3)
-                                        android.graphics.Color.colorToHSV(parsed, parsedHsv)
-                                        hue = parsedHsv[0]
-                                        saturation = parsedHsv[1]
-                                        value = parsedHsv[2]
-                                    }
-                            }
-                        },
-                        label = { Text(stringResource(R.string.create_color_hex_label)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    // 48dp touch target for Black quick preset
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .semantics { contentDescription = blackLabel }
-                            .clickable(role = Role.Button) {
-                                saturation = 0f
-                                value = 0f
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
+                OutlinedTextField(
+                    value = hexInput,
+                    onValueChange = { raw ->
+                        val sanitized = raw.uppercase().filter { it in "#0123456789ABCDEF" }.take(7)
+                        hexInput = sanitized
+                        val normalized = if (sanitized.startsWith("#")) sanitized else "#$sanitized"
+                        if (normalized.length == 7) {
+                            runCatching { normalized.toColorInt() }
+                                .onSuccess { parsed ->
+                                    val parsedHsv = FloatArray(3)
+                                    android.graphics.Color.colorToHSV(parsed, parsedHsv)
+                                    hue = parsedHsv[0]
+                                    saturation = parsedHsv[1]
+                                    value = parsedHsv[2]
+                                }
+                        }
+                    },
+                    label = { Text(stringResource(R.string.create_color_hex_label)) },
+                    leadingIcon = {
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black)
+                                .background(Color(currentColorInt))
                                 .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
                         )
-                    }
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-                    // 48dp touch target for White quick preset
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .semantics { contentDescription = whiteLabel }
-                            .clickable(role = Role.Button) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.create_color_presets_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ColorPresetChip(
+                            label = stringResource(R.string.create_color_black_label),
+                            color = Color.Black,
+                            selected = currentColorInt == android.graphics.Color.BLACK,
+                            accessibilityDescription = blackLabel,
+                            onClick = {
+                                saturation = 0f
+                                value = 0f
+                            }
+                        )
+                        ColorPresetChip(
+                            label = stringResource(R.string.create_color_white_label),
+                            color = Color.White,
+                            selected = currentColorInt == android.graphics.Color.WHITE,
+                            accessibilityDescription = whiteLabel,
+                            onClick = {
                                 saturation = 0f
                                 value = 1f
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                                .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                            }
                         )
                     }
                 }
@@ -971,6 +960,33 @@ private fun HsvColorPickerDialog(
                 Text(stringResource(R.string.action_cancel))
             }
         }
+    )
+}
+
+@Composable
+private fun ColorPresetChip(
+    label: String,
+    color: Color,
+    selected: Boolean,
+    accessibilityDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        leadingIcon = {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(color)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            )
+        },
+        shape = CircleShape,
+        modifier = modifier.semantics { contentDescription = accessibilityDescription }
     )
 }
 

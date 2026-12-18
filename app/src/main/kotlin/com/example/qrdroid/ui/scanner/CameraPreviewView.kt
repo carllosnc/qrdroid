@@ -40,11 +40,11 @@ fun CameraPreviewView(
     zoomRatio: Float,
     isFrontCamera: Boolean,
     isScanningActive: Boolean,
+    onBarcodeDetected: (Barcode) -> Unit,
+    modifier: Modifier = Modifier,
     isActive: Boolean = true,
     onZoomRatioChanged: (Float) -> Unit = {},
-    onZoomBoundsChanged: (minZoom: Float, maxZoom: Float) -> Unit = { _, _ -> },
-    onBarcodeDetected: (Barcode) -> Unit,
-    modifier: Modifier = Modifier
+    onZoomBoundsChanged: (minZoom: Float, maxZoom: Float) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
