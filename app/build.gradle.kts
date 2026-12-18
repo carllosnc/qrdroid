@@ -14,10 +14,10 @@ val keystoreProperties = Properties().apply {
 }
 
 android {
-  namespace = "com.example.qrdroid"
+  namespace = "com.carlosnc.qrdroid"
   compileSdk = 37
   defaultConfig {
-    applicationId = "com.example.qrdroid"
+    applicationId = "com.carlosnc.qrdroid"
     minSdk = 24
     targetSdk = 37
     versionCode = 1
